@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151d">
+  <title>Nenza · ESP32</title>
+  <style>
+    :root{color-scheme:dark;font:16px system-ui,sans-serif;background:#10151d;color:#eef3f9}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;padding:1rem;background:#10151d}
+    main{width:min(100%,38rem);margin:2rem auto;padding:1.5rem;border:1px solid #334155;border-radius:1rem;background:#18212d;box-shadow:0 1rem 3rem #0005}
+    h1{font-size:1.35rem;margin:0 0 1.25rem;color:#a8c8e8}h2{font-size:1.05rem}
+    p{line-height:1.5;color:#aab7c7}label{display:block;margin:.8rem 0}
+    input,button{width:100%;font:inherit;padding:.7rem;border-radius:.4rem}
+    input{margin-top:.3rem;border:1px solid #64748b;background:#202a38;color:inherit}
+    button,.button{border:0;background:#9ad7ff;color:#0a1726;font-weight:700;cursor:pointer;text-align:center;text-decoration:none;display:inline-block}
+    button:disabled{opacity:.55;cursor:wait}fieldset,.card{border:1px solid #334155;border-radius:.7rem;margin:.8rem 0;padding:1rem;background:#202a38}
+    legend,.muted{color:#aab7c7}.reading{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;background:#9eb38f;border:7px solid #000;border-radius:1rem;padding:12px;color:#000;margin:1.2rem 0 .3rem}
+    output{font-size:clamp(3.5rem,18vw,6rem);font-variant-numeric:tabular-nums;line-height:1}.unit{font-size:1.5rem}
+    .details{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}.value{font-size:1.3rem}.label{display:block;color:#aab7c7;font-size:.85rem;margin-bottom:.4rem}
+    canvas{display:block;width:100%;height:8rem}.status{min-height:1.5rem;margin:.8rem 0 0;color:#aab7c7}
+    .good{color:#86efac}.error{color:#fca5a5}.actions{display:grid;gap:.7rem;margin-top:1rem}
+    [hidden]{display:none!important}
+  </style>
+</head>
+<body><main>
+  <section id="setup" hidden>
+    <h1>Configuração Nenza</h1>
+    <form id="config">
+      <fieldset><legend>Wi-Fi</legend>
+        <label>Nome da rede<input name="WIFI_SSID" maxlength="32" required></label>
+        <label>Senha<input type="password" name="WIFI_PASSWORD" maxlength="64" autocomplete="new-password"></label>
+      </fieldset>
+      <fieldset><legend>NenzaHub</legend>
+        <label>URL da API<input type="url" name="API_URL" placeholder="http://192.168.1.10:8080/api/health" maxlength="256" required></label>
+      </fieldset>
+      <fieldset><legend>Comandos do PC (opcional)</legend>
+        <label>Host ou IP<input name="NENZA_HOST" maxlength="253" autocapitalize="off"></label>
+        <label>Token<input type="password" name="NENZA_TOKEN" maxlength="512" autocomplete="new-password"></label>
+      </fieldset>
+      <button type="submit">Salvar e reiniciar</button>
+      <p id="setupStatus" class="status" role="status"></p>
+    </form>
+  </section>
+
+  <section id="panel" hidden>
+    <h1>Voltímetro ESP32</h1>
+    <div class="reading"><output id="voltage">--.--</output><span class="unit">V</span></div>
+    <p>Leitura atual do sensor</p>
+    <div class="details">
+      <div class="card"><span class="label">Estimativa corrigida</span><strong class="value"><span id="estimated">--.--</span> V</strong></div>
+      <div class="card"><span class="label">Atualização</span><strong class="value">0,5 s</strong></div>
+    </div>
+    <section class="card"><span class="label">Histórico recente</span><canvas id="chart" role="img" aria-label="Gráfico das leituras recentes de tensão"></canvas></section>
+    <p id="panelStatus" class="status" role="status" aria-live="polite">Conectando à ESP32…</p>
+    <p><a class="button" href="/ota">Enviar arquivos</a></p>
+  </section>
+
+  <section id="ota" hidden>
+    <h1>Enviar arquivos para ESP32</h1>
+    <p>Escolha arquivos Python ou HTML. Eles serão enviados para a raiz da placa. <code>secrets.py</code> e <code>boot.py</code> são protegidos.</p>
+    <label>Senha de atualização<input id="password" type="password" autocomplete="current-password"></label>
+    <label>Arquivos (.py e .html)<input id="files" type="file" accept=".py,.html" multiple></label>
+    <div class="actions">
+      <button id="upload" type="button">Enviar arquivos</button>
+      <button id="reboot" type="button">Reiniciar ESP32</button>
+    </div>
+    <p id="otaStatus" class="status" role="status" aria-live="polite">Use a mesma senha de WEBREPL_PASSWORD em secrets.py.</p>
+    <p><a class="button" href="/voltagem">Voltar ao voltímetro</a></p>
+  </section>
+</main>
+<script>
+  const path = location.pathname;
+  const portal = location.port === '' || location.port === '80';
+  const view = portal ? 'setup' : path === '/ota' ? 'ota' : 'panel';
+  document.getElementById(view).hidden = false;
+
+  if (view === 'setup') {
+    const form = document.getElementById('config');
+    const status = document.getElementById('setupStatus');
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = form.querySelector('button');
+      button.disabled = true;
+      status.textContent = 'Salvando…';
+      try {
+        const response = await fetch('/config', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});
+        status.textContent = await response.text();
+        if (response.ok) { form.reset(); return; }
+      } catch { status.textContent = 'Conexão interrompida. Confira a ESP32.'; }
+      button.disabled = false;
+    });
+  }
+
+  if (view === 'panel') {
+    const voltage = document.getElementById('voltage');
+    const estimated = document.getElementById('estimated');
+    const status = document.getElementById('panelStatus');
+    const canvas = document.getElementById('chart');
+    const points = [];
+    function draw() {
+      const scale = window.devicePixelRatio || 1, width = canvas.clientWidth, height = canvas.clientHeight;
+      canvas.width = width * scale; canvas.height = height * scale;
+      const ctx = canvas.getContext('2d'); ctx.scale(scale, scale); ctx.clearRect(0,0,width,height);
+      if (points.length < 2) return;
+      const min = Math.min(...points), range = Math.max(...points)-min || 1;
+      ctx.beginPath(); points.forEach((v,i) => { const x=i*width/(points.length-1), y=height-6-(v-min)/range*(height-12); if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y); });
+      ctx.strokeStyle='#9ad7ff';ctx.lineWidth=2;ctx.stroke();
+    }
+    async function update() {
+      try {
+        const response = await fetch('/api/voltagem',{cache:'no-store'}); if(!response.ok)throw Error();
+        const data = await response.json(); if(typeof data.voltage!=='number'||typeof data.estimated!=='number')throw Error();
+        voltage.value=data.voltage.toFixed(2);estimated.textContent=data.estimated.toFixed(2);points.push(data.voltage);if(points.length>60)points.shift();draw();status.textContent='Ao vivo · atualizado agora';status.className='status good';
+      } catch { status.textContent='Sem leitura. Verifique a conexão com a ESP32.';status.className='status error'; }
+    }
+    window.addEventListener('resize',draw);update();setInterval(update,500);
+  }
+
+  if (view === 'ota') {
+    const password = document.getElementById('password'), picker = document.getElementById('files');
+    const status = document.getElementById('otaStatus'), upload = document.getElementById('upload');
+    async function send(path, headers={}, body=null) {
+      const response = await fetch(path,{method:'POST',headers:{'X-OTA-Password':password.value,...headers},body});
+      const message = await response.text(); if(!response.ok)throw Error(message || 'Falha no envio'); return message;
+    }
+    upload.addEventListener('click',async()=>{
+      if(!password.value||!picker.files.length){status.textContent='Informe a senha e selecione arquivos.';return;}
+      upload.disabled=true;const files=Array.from(picker.files).sort((a,b)=>Number(a.name==='main.py')-Number(b.name==='main.py'));
+      let atual='';
+      try { for(let i=0;i<files.length;i++){atual=files[i].name;status.textContent=`Enviando ${i+1}/${files.length}: ${atual}`;await send('/api/ota/upload',{ 'X-File-Name':atual,'Content-Type':'application/octet-stream' },files[i]); }
+        status.textContent='Arquivos enviados. Reinicie a ESP32 para carregar os módulos atualizados.';status.className='status good';
+      } catch(error) { status.textContent=`Falha em ${atual}: ${error.message}. Confira o console serial da ESP32.`;status.className='status error'; }
+      finally { upload.disabled=false; }
+    });
+    document.getElementById('reboot').addEventListener('click',async()=>{
+      if(!password.value)return;
+      try { status.textContent=await send('/api/ota/reboot'); }
+      catch(error) { status.textContent=error.message;status.className='status error'; }
+    });
+  }
+</script>
+</body></html>
