@@ -49,7 +49,7 @@
     <p>Leitura atual do sensor</p>
     <div class="details">
       <div class="card"><span class="label">Estimativa corrigida</span><strong class="value"><span id="estimated">--.--</span> V</strong></div>
-      <div class="card"><span class="label">Atualização</span><strong class="value">0,5 s</strong></div>
+      <div class="card"><span class="label">Atualização</span><strong class="value">1 s</strong></div>
     </div>
     <section class="card"><span class="label">Histórico recente</span><canvas id="chart" role="img" aria-label="Gráfico das leituras recentes de tensão"></canvas></section>
     <p id="panelStatus" class="status" role="status" aria-live="polite">Conectando à ESP32…</p>
@@ -113,8 +113,9 @@
         const data = await response.json(); if(typeof data.voltage!=='number'||typeof data.estimated!=='number')throw Error();
         voltage.value=data.voltage.toFixed(2);estimated.textContent=data.estimated.toFixed(2);points.push(data.voltage);if(points.length>60)points.shift();draw();status.textContent='Ao vivo · atualizado agora';status.className='status good';
       } catch { status.textContent='Sem leitura. Verifique a conexão com a ESP32.';status.className='status error'; }
+      finally { setTimeout(update,1000); }
     }
-    window.addEventListener('resize',draw);update();setInterval(update,500);
+    window.addEventListener('resize',draw);update();
   }
 
   if (view === 'ota') {

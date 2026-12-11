@@ -142,6 +142,10 @@ def main():
     inicio_pulso_led = ultimo_clique
     periodo_led_anterior = 0
     brilho_led_anterior = 0
+    from machine import WDT, reset_cause
+    print("[BOOT] Causa do reset:", reset_cause())
+    watchdog = WDT(timeout=8000)
+    print("[WDT] Watchdog ativo: 8 s")
 
     while True:
         agora = ticks_ms()
@@ -543,6 +547,7 @@ def main():
         if DIAGNOSTICO_MEMORIA and ticks_diff(agora, ultimo_diagnostico) >= 60_000:
             medir_memoria("Operacao", coletar=False)
             ultimo_diagnostico = agora
+        watchdog.feed()
         sleep_ms(5)
 
 

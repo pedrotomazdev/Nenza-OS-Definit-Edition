@@ -154,7 +154,7 @@ def receber_arquivo(cliente, campos, nome):
 def atender(cliente):
     from ota import SENHA
 
-    cliente.settimeout(30)
+    cliente.settimeout(3)
     try:
         metodo, caminho, campos = ler_requisicao(cliente)
     except ValueError:
@@ -177,6 +177,7 @@ def atender(cliente):
             responder(cliente, "401 Unauthorized", "text/plain; charset=utf-8", b"Senha invalida.")
             return False
         try:
+            cliente.settimeout(30)
             nome = campos.get(b"x-file-name", b"").decode("ascii")
             print("[OTA] Iniciando envio:", nome)
             receber_arquivo(cliente, campos, nome)
@@ -201,6 +202,7 @@ def atender(cliente):
 
 
 def executar():
+    import gc
     import network
     from machine import reset
 
@@ -208,7 +210,7 @@ def executar():
     try:
         servidor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         servidor.bind(("0.0.0.0", PORTA))
-        servidor.listen(1)
+        servidor.listen(2)
         servidor.settimeout(1)
     except OSError as erro:
         servidor.close()
@@ -250,6 +252,7 @@ def executar():
                 pass
         finally:
             cliente.close()
+            gc.collect()
         if reiniciar:
             sleep_ms(250)
             reset()

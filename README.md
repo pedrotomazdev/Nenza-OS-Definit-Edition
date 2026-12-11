@@ -43,7 +43,7 @@ Os nomes dos comandos são enviados conforme os identificadores definidos em `ME
 - Em **Gráficos**, navegue até **TEMP AMB** e **PRESS** para ver os 60 pontos mais recentes do BMP280 armazenados em `/api/meteorologia/historico`. A ESP32 consulta o histórico a cada minuto no host do NenzaHub, na porta `WEATHER_PORT` (8084 por padrão), e mantém os últimos pontos recebidos se a consulta falhar.
 - Com uma leitura válida e Wi-Fi conectado, a ESP32 envia temperatura e pressão para `/api/meteorologia/leituras` imediatamente e depois a cada 5 minutos. `WEATHER_TOKEN` em `secrets.py` é opcional; sem ele, o POST é enviado sem cabeçalho de autenticação.
 - Em **Gráficos**, depois de **PRESS**, a tela **VOLTIMETRO** mostra a leitura analógica da GPIO 34 e até 60 amostras locais. Para o divisor de dois resistores iguais de 10 kΩ, o firmware multiplica a leitura do ADC por 2. Na primeira linha, **L:** é o valor lido sem correção e **E:** é o estimado (L menos `OFFSET_VOLTIMETRO_V`, 0,3 V por padrão); o gráfico acompanha o valor estimado. Ambas as leituras são aproximadas.
-- Com a ESP32 conectada ao Wi-Fi, o painel do voltímetro fica disponível em `http://<IP-da-ESP32>:8089/voltagem`. O IP e a URL aparecem no console serial como `[WEB] Painel: ...`; o painel atualiza a cada 0,5 s e mostra a leitura, a estimativa corrigida e um gráfico recente.
+- Com a ESP32 conectada ao Wi-Fi, o painel do voltímetro fica disponível em `http://<IP-da-ESP32>:8089/voltagem`. O IP e a URL aparecem no console serial como `[WEB] Painel: ...`; o painel atualiza a cada segundo e mostra a leitura, a estimativa corrigida e um gráfico recente.
 - Em **Clima**, use os botões anterior e próximo para navegar entre a tendência de pressão de 1 h e 3 h, altitude estimada, taxa térmica em °C/h, estatísticas de temperatura e pressão de 24 h e o indicador experimental. Use o botão do meio para voltar ao menu.
 - Menu em carrossel com ícones em pixel art, transições entre telas e navegação durante o movimento.
 - Navegação por três botões físicos: anterior, confirmar e próximo.
@@ -296,6 +296,7 @@ Configurações salvas em NVS podem substituir os valores iniciais.
 
 - **Memória:** a quantidade de flash livre e a RAM disponível precisam ser medidas na placa. O tamanho do arquivo, isoladamente, não demonstra qual recurso está esgotado.
 - **Concorrência:** o monitoramento usa `_thread` e compartilha variáveis com a interface; futuras mudanças devem preservar consistência e responsividade.
+- **Watchdog:** o loop principal alimenta o watchdog da ESP32. Se a aplicação parar de avançar por mais de 8 segundos, a placa reinicia; a causa do reset é impressa no console serial no próximo boot.
 - **Rede bloqueante:** DNS, conexões e leitura de respostas podem bloquear a thread de monitoramento até o timeout configurado.
 - **Limite de JSON:** respostas maiores que 16 KB são rejeitadas.
 - **Dependência externa:** comandos de PC exigem o serviço NenzaBuddy; monitoramento exige API compatível.
